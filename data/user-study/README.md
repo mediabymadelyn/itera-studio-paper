@@ -1,5 +1,17 @@
-# User study: System Usability Scale
+# User study
 
+Ten artists took part in think-aloud sessions with the earlier, text-only
+version of Itera; eight of them also completed the SUS survey.
+
+| File | What it holds |
+|---|---|
+| `interview_notes.md` | Anonymized notes from all 10 sessions (P1 to P10), with how they were prepared |
+| `interview_themes.csv` | Recurring themes, the rule used to count each one, and which participants raised it |
+| `sus_responses.csv` | Anonymous SUS answers from 8 participants (S1 to S8) |
+
+S1 to S8 are not linked to P1 to P10.
+
+## System Usability Scale
 `sus_responses.csv` holds the answers of the 8 participants who completed the
 SUS survey, one row each. They used the earlier, text-only version of Itera.
 

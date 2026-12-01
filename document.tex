@@ -4,143 +4,562 @@
 \usepackage{oxycomps}
 \usepackage{tikz}
 \usetikzlibrary{positioning}
+% keep the spacing of transcribed text and commands even
+\lstset{columns=fullflexible, keepspaces=true}
 
-% red text marks what still needs to be written or checked
+% red text marks what still needs to be filled in or checked
 \newcommand{\fixme}[2][]{\textcolor{red}{#2}}
 
+% read references.bib for the bibtex data
 \bibliography{references}
 
+% include metadata in the generated pdf file
 \pdfinfo{
-    /Title (Itera Studio: AI-Powered Reference Search Built to Support Artists, Not Replace Them)
+    /Title (Itera Studio: AI-Powered Reference Search Built to Support Artists)
     /Author (Maddi Smith)
 }
 
-\title{Itera Studio: AI-Powered Reference Search Built to Support Artists, Not Replace Them}
+% set the title and author information
+\title{Itera Studio: AI-Powered Reference Search Built to Support Artists}
 \author{Maddi Smith}
 \affiliation{Occidental College}
-\email{\fixme{your Oxy email}}
+\email{msmith6@oxy.edu}
 
 \begin{document}
 
 \maketitle
 
+\begin{abstract}
+Artists often rely on reference images, but finding them on platforms like Pinterest and Google Images can be slow, and results frequently lack credit or turn out to be AI-generated.
+Itera Studio is a reference search tool that uses AI to interpret what an artist is looking for and to describe existing images, never to create new ones.
+It searches the Metropolitan Museum of Art, the Art Institute of Chicago, and Unsplash, and every result shows its creator, source, and license.
+Llama 3.3 rewrites longer searches, Gemini 3.8 Flash describes each image's match, lighting, and color, and fixed rules turn those descriptions into lighting scores and a varied page of results.
+I evaluated an earlier, text-only version with 10 artists.
+The eight who completed the System Usability Scale gave it a mean score of 87.5, but most disagreed with its top result for a lighting search.
+Those sessions led me to add the image check, which I tested by comparing three models and by labeling 38 museum works for dramatic lighting.
+Across eight prompt versions, recall on dramatic lighting rose from 33\% to 86\% and precision from 47\% to 60\%.
+These results suggest that AI can support reference searching without generating art, although its lighting judgments remain imperfect and the final version has not yet been tested with artists.
+\end{abstract}
+
 \section{Introduction and Problem Statement}
 
-\fixme{Paste your text. Cite at least one source, e.g.} \cite{Basty2025}.
+Many artists use reference images to find inspiration or as a visual aid for studying art fundamentals.
+Finding them can be tedious for several reasons.
+First, it is time-consuming when an artist needs several qualities in one image, such as a specific pose and a specific kind of lighting, so artists often have to piece together multiple references.
+Second, it is difficult to find out where an image came from on large public platforms like Pinterest and Google Images, which let people upload and reupload images that do not belong to them.
+Third, because these platforms rank results algorithmically, fine art rarely appears unless an artist actively searches for it.
+Fourth, participants in my user interviews said these platforms waste time because their feeds prioritize images the user might like, which can send them down a rabbit hole.
+Most importantly, these platforms increasingly return AI-generated content, which harms artists directly: the models behind it are often trained on artwork scraped from the web, and they now compete with artists for paid work~\cite{Jiang2023}.
+Conversation about AI in the arts has been largely negative over the last few years, and for good reason~\cite{Basty2025}.
+Through Itera, a reference search tool that uses AI to interpret requests and describe existing, credited images, I aimed to test whether AI can be used in a way that is non-intrusive and helpful to artists.
+
+This problem was difficult for three reasons.
+First, lighting is subjective: in my user research, artists described lighting in very different ways, so a search like ``dramatic lighting'' has no single correct answer.
+Second, the metadata from the museums and Unsplash was inconsistent.
+Museum records rarely describe visual qualities like lighting, and they often use art-historical vocabulary rather than plain language, so a painting catalogued as a ``battle'' may not appear in a search for ``fight.''
+Third, even as AI models improve and prompts are refined, they can still make confident errors~\cite{Ji2023}, which I note as a limitation of this project.
+The rest of this paper describes how I built Itera, how I evaluated it with artists and with a labeled set of artworks, and what those results suggest.
 
 \section{Technical Background}
 
-\fixme{Paste your text. Cite:} \cite{Brown2020,Gemini2023,Ji2023,NIST2015,Lloyd1982,Carbonell1998,Manning2008,Brooke1996}
+This section introduces the terms needed to follow the methods and results.
 
-% Squared distance between two colors, for the k-means paragraph
+\textbf{Language and vision models.}
+A large language model (LLM) is trained on a large amount of text to predict what comes next, which allows it to follow written instructions.
+A vision-language model (VLM) can take in images as well as text~\cite{Gemini2023}.
+Running a model that has already been trained is called inference, and the instructions given to it are its prompt.
+Rewriting those instructions to get better answers is prompt engineering, which is different from fine-tuning, where part of the model is retrained.
+Because models can produce confident but incorrect answers, known as hallucinations~\cite{Ji2023}, it helps to ask for structured output: answers in a fixed format that a program can check.
+Generative AI refers to systems that create new content, such as text or images.
+
+\textbf{Scoring with rules.}
+A weighted sum combines several measurements by deciding how much each one matters.
+Some measurements are yes-or-no questions, which can be written as an indicator function: $\mathbf{1}[\text{condition}]$ equals 1 when the condition is true and 0 when it is not.
+For example, $2 + \mathbf{1}[\text{raining}]$ equals 3 on a rainy day and 2 otherwise.
+A cap, written $\min(x, 3)$, prevents a score from going above 3.
+
+\textbf{Choosing a varied set.}
+The highest-scoring search results may be nearly identical.
+Maximal Marginal Relevance addresses this by balancing how relevant a result is with how different it is from those already chosen~\cite{Carbonell1998}.
+It is a greedy approach: it makes the best available choice at each step and never goes back.
+Greedy algorithms can be fast, but they do not always find the best overall combination.
+
+\textbf{Measuring success.}
+Accuracy is the share of all answers that are correct.
+Precision asks how many of the items a system selected were right, while recall asks how many of the right items it found~\cite{Manning2008}.
+Counting true positives ($TP$), false positives ($FP$), and false negatives ($FN$),
 \begin{equation}
-    d = (r_1 - r_2)^2 + (g_1 - g_2)^2 + (b_1 - b_2)^2
+    \text{precision} = \frac{TP}{TP + FP}, \qquad \text{recall} = \frac{TP}{TP + FN}.
 \end{equation}
+The System Usability Scale (SUS) is a ten-question survey scored from 0 to 100~\cite{Brooke1996}.
+
+\textbf{Art and licensing terms.}
+Chiaroscuro is the use of strong contrast between light and dark.
+In this paper, dramatic lighting means light that leaves a large part of a subject in shadow.
+Hard light comes from a small or direct source and casts shadows with crisp edges, while soft light comes from a large or diffused source and casts gradual ones.
+A rim light sits behind a subject and outlines its edge, dappled light is broken into patches (as when sunlight passes through leaves), and a high-key image is bright overall with little shadow.
+Public-domain works have no copyright restrictions, and CC0 is a tool used to waive those rights.
+The Unsplash License allows Unsplash photographs to be used for free without asking permission, with some limits, such as not selling unaltered copies~\cite{UnsplashLicense}.
 
 \section{Prior Work}
 
-\subsection{AI as a Creative Partner}
-\fixme{Paste your text. Cite:} \cite{Davis2016,Lawton2023,Deshpande2024}
+Artists already find references in many ways.
+Participants in my study named Google Images, Pinterest, museum archives, and their own photographs.
+Other tools support particular needs: PureRef and Kuadro display reference images, while Clip Studio Paint and Poser offer poseable 3D figures~\cite{Holinaty2021}.
+Several research systems address parts of the process Itera supports, but I did not find one that combines natural-language search for artists, visible credit and licensing on every result, and ranking by visual qualities such as lighting.
+This section reviews the work closest to these goals.
 
-\subsection{Generative AI in Art Education}
-\fixme{Paste your text. Cite:} \cite{Kicklighter2024,Deng2025,Basty2025}
+\textbf{AI as a creative partner.}
+Much of the research on AI and drawing treats the system as a collaborator.
+Drawing Apprentice improvises abstract sketches with a user in real time, and its authors use participatory sense-making to model that open-ended collaboration~\cite{Davis2016}.
+Reframer also draws alongside the user: Lawton et al.~\cite{Lawton2023} studied it with 12 and then 32 participants, and proposed a model of when users experience AI as a collaborator rather than a tool.
+Using Drawcto, Deshpande et al.~\cite{Deshpande2024} compared drawing with a human, a robot, and software, and found that the AI's embodiment influenced how participants perceived it.
+Together, these studies show that interface design shapes the role an AI appears to play.
+Of this work, Lawton et al.\ most shaped my decision to make Itera a standalone search tool rather than a collaborator.
+Most of their participants described at least one moment of frustration with a ``disconnect between how we interpreted things'' and the drawing system.
+Since I intended Itera for artists who already have their own direction, I wanted it to support that direction rather than risk steering it, so Itera never contributes marks to the artwork.
 
-\subsection{How Artists Use References}
-\fixme{Paste your text. Cite:} \cite{Holinaty2021,Wang2025}
+\textbf{Generative AI and art.}
+Other work brings image generation into art education~\cite{Kicklighter2024}.
+Deng et al.~\cite{Deng2025} mapped emotions to artistic elements, including color, light, and composition, to structure prompts for an image generator, and evaluated the framework with more than 800 students aged 10 to 12.
+Generative approaches also raise broader concerns: a systematic review of 38 publications identified ethical, legal, socio-cultural, and technological disruptions from AI art, alongside positive trends such as its use as a creative tool~\cite{Basty2025}.
+Like Deng et al., Itera describes images through artistic elements, but it uses those descriptions to find existing work rather than generate new images.
 
-\subsection{Searching Art and Open Images}
-\fixme{Paste your text. Cite:} \cite{Openverse,Hamilton2020,SemanticArtSearch}
+\textbf{How artists use references.}
+Holinaty et al.~\cite{Holinaty2021} interviewed 14 artists about using reference imagery while drawing digitally.
+Artists used references to draw unfamiliar subjects and to guide color and style, often through ad hoc workflows involving browsers, image searches, and editing software.
+The authors' sketching interface supports references that an artist has already gathered, while Itera addresses the earlier task of finding them.
+AIdeation is closer to Itera's goal~\cite{Wang2025}.
+Developed from a study with 12 professional concept designers, it combines brainstorming, reference search, and image recombination, and in a study with 16 designers it improved creativity, efficiency, and satisfaction compared with their existing workflows.
+However, it generates ideas with DALL$\cdot$E~3 and retrieves references through Bing Image Search.
+Itera generates no images and retrieves from three selected sources, so each result can be shown with its creator, source, and license.
 
-\subsection{Interpreting Searches and Metadata}
-\fixme{Paste your text. Cite:} \cite{Zhang2026,Cohoon2026}
+\textbf{Searching art and openly licensed images.}
+Openverse searches openly licensed and public-domain media from many sources and provides attribution text~\cite{Openverse}.
+It shares Itera's emphasis on reuse and credit, but it is a general media search rather than one designed around artists' visual needs.
+MosAIc finds semantically related artworks across cultures and media by combining visual similarity with user-selected conditions~\cite{Hamilton2020}.
+It helps users discover connections between works, whereas Itera begins with an artist's written request.
+Semantic Art Search is perhaps the most similar system~\cite{SemanticArtSearch}.
+It lets users describe what they want and searches seven open museum collections, using a CLIP model to represent text and images as vectors (lists of numbers) in a shared space and ranking artworks by how similar their vectors are to the query's.
+This can find content that is missing from a museum's records.
+Itera instead retrieves candidates through each source's search API, asks a vision-language model specific questions about them, and ranks them with fixed rules.
+This makes individual judgments, such as shadow depth, easier to inspect, but it requires a model call for each new image.
+
+\textbf{Interpreting searches and metadata.}
+Short, ambiguous searches are also a problem in e-commerce.
+REFLEX trains a language model using feedback from a search engine, rewarding both relevance and breadth~\cite{Zhang2026}.
+Its authors argue that expansion by semantic similarity or few-shot prompting, which gives a model a few examples in its prompt~\cite{Brown2020}, can miss the constraints of a particular domain.
+Itera does not train a model; it prompts a pretrained one and uses hand-tested museum terms where available, with rules as a fallback.
+Metadata also limits what can be found.
+In a study of 38 Iranian video games, Cohoon~\cite{Cohoon2026} shows how gaps in cataloging reproduce geopolitical inequality in information retrieval.
+Although that study concerns games, it raises a relevant concern for Itera, whose results depend on how its sources describe and represent their collections.
+
+\textbf{Summary.}
+Prior systems collaborate with artists, generate images, organize references, or search large collections.
+Itera draws on these areas but focuses on reference gathering: it interprets an artist's request, retrieves existing images, describes their visual qualities, and keeps their sources visible.
 
 \section{Methods}
 
-\fixme{Paste your text. Cite:} \cite{Zhang2026,Thomas2024,Carbonell1998,Holinaty2021}
+My goal was to help artists find references without replacing the work they do.
+This led to one main decision: AI would help interpret searches and describe images, while existing artworks and photographs would remain the linchpin of the project.
+This section follows a search through Itera in the order the steps run, then traces one example search from start to finish.
 
-\subsection{Scoring Lighting}
+\textbf{Building on earlier work.}
+In my junior seminar, I designed Itera's wireframes and began a first version that searched the Met, the Art Institute of Chicago (AIC), and Unsplash.
+For my senior project, I added language-model query reading, the vision check, lighting scores, color palettes, varied selection, and the evaluation described below.
+Itera is a Next.js and TypeScript web application, and I used Claude Code as a development assistant.
+I originally planned to connect eleven sources, but I kept three, because each additional source must be checked for item licensing, whether AI may view its images, and whether images may be hotlinked (displayed directly from the source's own servers).
+Each database also describes its collection differently, so every new source would have needed its own metadata handling, adding both ethical and technical risk to the project.
+
+\textbf{Reading the search.}
+Itera first identifies a search's subject, action, setting, and lighting.
+For longer searches, Llama 3.3 70B rewrites the request; shorter ones are handled by rules because they already resemble keywords.
+When a search has no hand-tested museum term, Llama can also suggest how a museum catalog might describe it, since museums often use different words than artists do.
+REFLEX trains its own query-expansion model~\cite{Zhang2026}, but I had neither its training data nor a goal of training on artists' work, so I prompted an existing model instead.
+
+\textbf{Gathering results.}
+Itera then searches its sources in parallel and normalizes every result into one format containing its title, creator, source, license, and original link.
+Museum results must be public domain, while photographs use the Unsplash License.
+For lighting searches, Itera also adds works from a library of museum works already judged for their lighting, since museum search tools cannot find works by how they are lit.
+It also runs extra Unsplash searches for common lighting patterns, along with a few diversity searches, described under ``Choosing varied results,'' so that results are not limited to the sources' default skew.
+Duplicates and unusable results are then removed.
+
+\textbf{Looking at the images.}
+I first considered BLIP, an image-captioning model, but its short captions rarely described lighting or composition.
+The version I tested with artists used Gemma 3 27B to check only titles and tags, which caused clear mistakes, such as accepting oil lamps for ``oil painting portrait.''
+I then compared Gemma with Gemini 3.8 Flash and Gemini 3.5 Flash-Lite, showing each model the images.
+I chose Gemini 3.8 Flash because relevance was the main weakness participants identified, and it made the fewest relevance errors, although Flash-Lite performed similarly and was faster and less expensive.
+Since the difference was a single judgment, a larger comparison could justify switching to Flash-Lite in the future.
+
+Gemini now examines up to 40 images per search.
+For each one, it rates the match as wrong, partial, or full; describes the lighting and color; and selects up to three categories the image is useful for, such as pose, color, or lighting.
+I replaced an earlier yes-or-no match with these three levels because the stricter version removed useful partial matches.
+Images that Gemini does not check are used only to fill remaining spaces on the page.
+Thomas et al.~\cite{Thomas2024} similarly refined prompts so that a language model's relevance judgments agreed with people's, and found that prompt changes affected accuracy.
+
+\textbf{Changes after user testing.}
+Participants were less concerned about the use of AI than about how many sources Itera searched and how it ranked results, so most of my changes after testing focused on retrieval and ranking.
+The tested version also marked the first image as a ``top choice,'' but almost every participant either disagreed with it or felt the search was too vague to have one.
+Instead of naming a top choice, Itera now shows each image's categories, which tell the artist what it is good for.
+This also responds to the six participants who asked for multiple labels.
+
+\textbf{Scoring lighting.}
+At first, I asked Gemini for a single lighting score from 0 to 5.
+In one set of results, the model gave a 4 to images I considered flat (with little to no shadow) and a 5 to those I considered dramatic.
+It noticed a difference, but it could not place the line where I would.
+I therefore asked it to describe separate parts of the light, then combined those answers:
 \begin{equation}
     \text{lighting} = \text{shadow} + \mathbf{1}[\text{one light}] + \mathbf{1}[\text{hard light}]
 \end{equation}
+Shadow ranges from 0 to 3 and measures how much of the subject is dark, and the other two points reflect how a single, hard light creates clear shadows.
+High-contrast paintings can also receive the hard-light point, since paint rarely has the crisp shadow edges of a photograph.
+When I tested this exception on an intermediate version of the prompt, missed dramatic judgments fell from eight to two, but incorrect dramatic ones rose from 10 to 16.
+I kept it because finding more dramatic paintings was worth some extra false matches.
+
+After this sum, Itera applies the limits in Table~\ref{tbl:caps}.
+``Enough'' shadow means at least half the subject, or about a third when contrast is high.
+The final score stays between 0 and 5, and a score of 4 or higher counts as dramatic.
+For example, \textit{Juan de Pareja} is labeled with a shadow of 2, one light source, and soft light, so it scores $2 + 1 + 0 = 3$.
 
 \begin{table}
     \footnotesize
     \centering
-    \begin{tabular}{p{0.58\linewidth}p{0.3\linewidth}}
+    \begin{tabular}{p{0.6\linewidth}p{0.28\linewidth}}
         \toprule
         \textbf{Condition} & \textbf{Effect} \\
         \midrule
         Too little shadow & At most 3 \\
-        Even or high-key light & At most 1 \\
+        Even or high-key (bright, low-shadow) light & At most 1 \\
         Dappled light, silhouette, or non-rim backlight & At most 3 \\
-        Subject partly readable & Subtract 1 \\
-        Subject unreadable & At most 2 \\
+        Subject partly readable / unreadable & Subtract 1 / at most 2 \\
         Readable, high-contrast colored light with some shadow & At least 4 \\
         \bottomrule
     \end{tabular}
-    \caption{Limits applied to the lighting score.}
+    \caption{Limits applied to the lighting score after the sum.}
     \label{tbl:caps}
 \end{table}
 
-\subsection{Ranking}
+Two other works show how the limits change a score.
+Massimo Stanzione's \textit{Judith with the Head of Holofernes} is labeled with a shadow of 2, one light source, and hard light, which would add up to $2 + 1 + 1 = 4$.
+However, its contrast is only medium, so a third of the figure in shadow is not enough, and the score is capped at 3.
+This matches its label, which does not call the lighting dramatic.
+Henri de Toulouse-Lautrec's \textit{At the Moulin Rouge} works the other way.
+It has a shadow of 2, three or more light sources, and hard light, for $2 + 0 + 1 = 3$.
+Because its colored light has high contrast, it is raised to 4 and counts as dramatic, since its drama comes from color rather than from deep shadow.
+
+\textbf{Ranking.}
+Each remaining result then receives a ranking score:
 \begin{equation}
     \text{score} = \text{keywords} + 0.3 \cdot \mathbf{1}[\text{full match}] + \text{adjustment}
 \end{equation}
+The keyword score rewards search words that appear in a result's title most, then words in its artist, tags, or medium.
+It also gives smaller amounts for matching whole phrases and the setting, subtracts points when the setting does not match, and rewards complete credit information.
+The image adjustment lowers blurry photographs.
+On lighting searches, it also rewards high contrast and works by artists or movements known for dramatic light, unless the image itself is flat.
+The contrast measure ranges from 0 to 1 and is higher when most of an image is dark but part of it is bright, or when bright areas sit right next to dark ones.
+Table~\ref{tbl:weights} lists the exact amounts.
+I set these weights by hand, which makes them easy to adjust but not necessarily ideal.
+
+\begin{table}
+    \footnotesize
+    \centering
+    \begin{tabular}{p{0.6\linewidth}p{0.28\linewidth}}
+        \toprule
+        \textbf{Feature} & \textbf{Change to score} \\
+        \midrule
+        Each search word in the title & $+0.22$ \\
+        Each search word in the artist, tags, or medium & $+0.12$ \\
+        Matching whole phrases & Up to $+0.20$ \\
+        Setting matches / does not match & $+0.15$ / $-0.15$ \\
+        Complete credit information & Up to $+0.60$ \\
+        Full match from Gemini & $+0.30$ \\
+        Blurry photograph & $-0.25$ \\
+        Contrast (lighting searches) & $+0.5 \times (c - 0.4)$ \\
+        Artist or movement known for dramatic light (lighting searches, unless the image is flat) & $+0.25$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Ranking weights. $c$ is the contrast measure, from 0 to 1.}
+    \label{tbl:weights}
+\end{table}
+
+\textbf{Choosing varied results.}
+Participants noticed cultural and gender skew, and wanted more variety.
+Like Maximal Marginal Relevance, Itera balances relevance with variety, but it uses fixed limits that are easier to explain.
+It first builds a page that includes each source, museum works, and results from searches meant to broaden representation, with no more than two works per named artist.
+From that page, it selects up to 12 Best matches.
+These must be full matches, and on lighting searches they must score at least 4.
+Up to three places are reserved for museum works, each named artist appears once, and at most half may be black and white unless requested.
+I chose a greedy approach because it is fast and predictable.
+If too few images qualify, Itera shows fewer rather than filling the section with weak results.
+
+The searches meant to broaden representation run alongside the main one.
+Two Unsplash searches name a background the user did not specify, chosen from a fixed list.
+For example, ``dramatic lighting on face'' also searches ``Indigenous woman's face dramatic lighting'' and ``Black man's face dramatic lighting.''
+If the captions of the first photographs mostly describe one gender, Itera runs one more search for the other, judging only from caption words.
+It also searches one of the Met's non-Western departments: Arts of Africa, Oceania, and the Americas; Asian Art; or Islamic Art.
+Up to four places on the page are held for these results, with no more than three from one source.
+When a search already names a background, these variants become the main search instead.
+
+\textbf{Finding palettes.}
+Artists in Holinaty et al.'s study~\cite{Holinaty2021} used references for color, so Itera also displays each image's five main colors.
+It finds them with k-means clustering, which groups similar pixel colors and takes the average of each group~\cite{Lloyd1982}.
+
+\textbf{An example search.}
+To show how these steps fit together, I followed one search, ``dramatic lighting on face,'' through Itera.
+Because the search is short, rules read it without Llama, identifying the subject as a face and the lighting as dramatic.
+Itera then searched all three sources and the museum library, along with the extra Unsplash lighting and diversity searches.
+One result was Rembrandt's \textit{Self-Portrait} (1660) from the Met.
+Its lighting judgment came from the library, while its match was judged for this search.
+Gemini's answer, transcribed:
+
+\begin{lstlisting}
+match: 2 (full match)
+lighting: 1 source, soft, from the side,
+          shadow 2 (about a third), single source,
+          high contrast, readable
+color: neutral, muted
+categories: Lighting, Expression/Emotion,
+            Pose/Anatomy
+\end{lstlisting}
+
+Although Gemini called the light soft, this high-contrast painting received the hard-light point, for a score of $2 + 1 + 1 = 4$.
+High contrast also meant that a third of the face in shadow was enough, so no limit applied.
+As a full match scoring 4, it took one of the places reserved for museum works in Best matches.
+Itera's pixel measurements rated a photograph of a woman in a headscarf as highly dramatic, but Gemini found only soft light and a little shadow, for a score of 2.
+Only eight of 24 results reached Best matches, and Itera left the section short rather than fill it with weaker images.
+Figure~\ref{fig:results} shows the resulting page.
+
+\begin{figure}
+    \centering
+    \IfFileExists{figures/results-page.png}{
+        \includegraphics[width=.95\linewidth]{figures/results-page.png}
+    }{
+        \fbox{\parbox{.9\linewidth}{\centering\fixme{Add figures/results-page.png}}}
+    }
+    \caption{Results for ``dramatic lighting on face,'' showing Best matches, More results, and each card's credit and license.}
+    \label{fig:results}
+\end{figure}
 
 \section{Evaluation Metrics}
 
-\fixme{Paste your text. Cite:} \cite{Brooke1996,Bangor2009,Manning2008,Thomas2024,Joshi2015}
+Evaluating Itera was one of the more difficult parts of this project, since turning something as subjective as art into something quantitative poses challenges.
+With the help of Professor Camarillo Abad at the beginning of the semester, I settled on four methods, because no single one could capture how usable Itera is, how artists feel about it, and how well the AI performs.
+
+\textbf{User study.}
+Because a score could not tell me \textit{why} something worked or did not, I ran a qualitative study with 10 artists from different backgrounds: six students who make art recreationally, one art student, one artist with a degree in art, an art professor, and a professor from a different department.
+Each recorded session lasted about an hour and had four parts.
+First, participants described their artistic background and what they liked and disliked about how they currently find references.
+Second, I showed them three images from a Google search and asked how they would search for each one, so I could observe how different people describe lighting and poses.
+Third, each participant ran the same three searches on Itera: ``hands holding coffee cup,'' ``dancer mid motion,'' and ``dramatic lighting on face.''
+I chose these to focus on lighting and composition, which are both important for learning art fundamentals.
+Finally, each participant completed an open illustration task, searching for references for an illustration of their own that had to include a subject (a person or animal), movement, and a background.
+I then grouped their comments into recurring themes and counted how many participants raised each one, using a fixed rule for what counted as raising each theme.
+These sessions evaluated an earlier version of Itera, which checked results using only text.
+
+\textbf{Usability.}
+After each session, I sent participants a Google Form with the ten SUS questions~\cite{Brooke1996}.
+My proposal originally planned for five Likert measures, which ask participants to rate their agreement with statements~\cite{Joshi2015}, but I chose SUS because it is standardized and has published benchmarks that helped me understand what my score meant~\cite{Bangor2009}.
+Eight of the ten participants completed it.
+SUS measures how usable people found Itera, not whether its search results were relevant.
+
+\textbf{Model comparison.}
+After testing, I wanted to know whether a different model would handle relevance better, so I compared Gemma 3 27B with Gemini 3.8 Flash and Gemini 3.5 Flash-Lite on 40 images.
+Each model saw every image and judged each one twice.
+Sixteen images were labeled for relevance, giving 32 judgments per model.
+Another 21 were labeled for lighting: eight flatly lit, giving 16 judgments, and 13 dramatically lit, giving 26.
+The remaining three images had no label, so they were not used in any score.
+I counted how often each model judged relevance correctly, how often it called a flat image dramatic, and how often it missed a dramatic one.
+
+\textbf{Lighting evaluation.}
+To build the test set, Claude proposed 52 public-domain works and Unsplash photos, along with a suggested search and draft labels for each one.
+I reviewed the set, and 38 Met and Art Institute of Chicago works were used.
+These were chosen to test different situations rather than to be a random sample: types of lighting, such as single candles, soft windows, backlighting, and colored light; ``hard negatives,'' or works that look dramatic but are not, such as dark backgrounds, bright sunlight, or high-contrast costumes; composition; works from outside Western traditions; and edge cases such as blur or unreadable subjects.
+Each work was labeled for how much of the subject is in shadow, the number of light sources, whether the light is hard or soft, its direction, contrast, readability, color temperature, and whether the lighting is dramatic.
+After the first runs, I corrected several labels and allowed Claude to revise others, which changed four dramatic-lighting verdicts.
+
+Only seven of the 38 works are labeled dramatic, so overall accuracy can be misleading: a model that always answered ``not dramatic'' would still be right 82\% of the time.
+I therefore also measured recall, the share of dramatic works Gemini found, and precision, the share of works Gemini called dramatic that actually were.
+In my proposal, I decided against these measures because the ``right'' answer in art is subjective, but narrowing the question to lighting made them practical.
+I also measured how often Gemini's color temperature matched the labels, and how consistent its answers were across three runs of each work.
+
+I then improved the prompt and scoring rules step by step, rerunning the test after each change.
+In the first version, Gemini described separate parts of the lighting instead of giving a single score, and images where the named subject was hidden, such as a face behind a hand, no longer counted as a match.
+Next, I had it judge light direction from the subject's point of view rather than the camera's.
+I then asked it to rate contrast and readability, which let the rules accept less shadow when contrast was high, limit silhouettes and backlight, lower images that were hard to make out, and count strongly colored light as dramatic.
+Because paint rarely shows the crisp shadow edges of a photograph, I also gave high-contrast paintings a point for hard light.
+The final changes did not affect lighting: I added color temperature and saturation, refined what counted as warm, cool, neutral, or mixed, and treated an image of the right subject but a different person than the search named as a partial match.
+
+\textbf{Metrics I did not use.}
+I also considered three other measures.
+The first was how long participants took to find a usable reference.
+Although the Problem Statement names time as a problem, I decided against time-based measures in my proposal because open-ended creative searches have no single correct result, and my sessions mixed interview questions with searching, so their times would not reflect normal use.
+The second was precision at $k$, the share of the top $k$ results that are relevant~\cite{Manning2008}.
+This would require labeling every result on full pages for many searches, and those pages change whenever a source updates its collection, so my labels describe individual images instead.
+The third was Cohen's kappa, which measures how much two labelers agree beyond what chance alone would produce~\cite{Cohen1960}.
+It requires a second person to label the same works independently, and this project had only one set of labels.
+
+\textbf{Limitations.}
+My samples were small, and ten participants cannot speak for all artists.
+I recruited participants through my own network, and several knew me personally, including a family member and two of my professors, which may have made their feedback more positive than that of a randomly recruited group.
+The labels are also subjective, and the same works were used both to improve the prompt and to test it, so I cannot say how well it would perform on new images.
+Lastly, four dramatic labels changed during development, so I rescored every version using the final labels.
 
 \section{Results and Discussion}
 
-\fixme{Paste your text. Cite:} \cite{Bangor2009}
+\textbf{Usability.}
+Eight participants gave Itera a mean SUS score of 87.5 (SD $= 9.2$, range 77.5--100), which falls in the ``excellent'' range described by Bangor et al.~\cite{Bangor2009}.
+All eight gave ease of use the highest rating, while wanting to use Itera frequently scored lowest, at 3.5 out of 5.
+This suggests that Itera was easy to use, but that usability alone may not make it part of an artist's routine.
+Participants may also have been generous because they knew me.
+
+\textbf{Artists' feedback.}
+Nine of ten participants liked filtering by source, nine accepted or approved of how Itera uses AI, and nine praised its credits and sources.
+However, eight directly rejected the top result for ``dramatic lighting on face,'' most often because it had little shadow.
+Six wanted multiple labels per image, seven wanted more results, sources, or mediums, and four noticed gender or cultural skew.
+These responses explain the gap between a strong SUS score and weaker search quality, and they directly shaped the changes described in Methods.
+
+\textbf{Model comparison.}
+Gemini 3.8 Flash made 31 of 32 relevance judgments correctly, compared with 30 for Gemini 3.5 Flash-Lite and 24 for Gemma 3 27B.
+It called flat images dramatic in 3 of 16 judgments, compared with 2 for Flash-Lite and 6 for Gemma, and none of the three models missed any of the 26 dramatic judgments.
+Flash-Lite was also the fastest, taking a median of 0.8 seconds per image, compared with 2.9 seconds for Gemini 3.8 Flash and 1.9 seconds for Gemma.
+Because every model saw the same images, this comparison supports choosing Gemini 3.8 Flash.
+However, it does not show how much of the improvement over the tested version came from adding images rather than from changing models.
+The test was also small: each image was judged twice, so these were not 32 independent examples, and the answer key was created by Claude.
+
+\textbf{Lighting.}
+Table~\ref{tbl:versions} shows accuracy, precision, and recall for each version, all scored with the final labels.
+Accuracy rose from 81\% in the first version to 87\% in the last.
+Since always answering ``not dramatic'' would score 82\%, accuracy alone hides the main improvement: recall rose from 33\% to 86\%, and precision from 47\% to 60\%.
+Itera became much better at finding dramatic works, but two in five of its dramatic judgments were still wrong.
+Version 6 reached the highest accuracy, 89\%, so later changes did not improve every measure.
 
 \begin{table}
     \footnotesize
     \centering
     \begin{tabular}{lccc}
         \toprule
-        & \textbf{Gemini 3.8} & \textbf{Gemini 3.5} & \textbf{Gemma 3} \\
-        & \textbf{Flash} & \textbf{Flash-Lite} & \textbf{27B} \\
+        \textbf{Version} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} \\
         \midrule
-        Relevance correct & 31/32 & 30/32 & 24/32 \\
-        Flat called dramatic & 3/16 & 2/16 & 6/16 \\
-        Median time per image & 2.9 s & 0.8 s & 1.9 s \\
+        1 & 81\% & 47\% & 33\% \\
+        2 & 81\% & 50\% & 43\% \\
+        3 & 84\% & 57\% & 62\% \\
+        4 & 86\% & 56\% & 95\% \\
+        5 & 84\% & 54\% & 90\% \\
+        6 & 89\% & 63\% & 90\% \\
+        7 & 88\% & 61\% & 95\% \\
+        8 & 87\% & 60\% & 86\% \\
         \bottomrule
     \end{tabular}
-    \caption{Model comparison on 40 images, each judged twice.}
-    \label{tbl:models}
+    \caption{Agreement on dramatic lighting across prompt versions (38 works $\times$ 3 runs, scored with the final labels). Always answering ``not dramatic'' scores about 82\% accuracy.}
+    \label{tbl:versions}
 \end{table}
 
-\begin{table}
-    \footnotesize
-    \centering
-    \begin{tabular}{lcc}
-        \toprule
-        & \textbf{First version} & \textbf{Final version} \\
-        \midrule
-        Accuracy & 81\% & 87\% \\
-        Recall & 33\% & 86\% \\
-        Precision & 47\% & 60\% \\
-        \bottomrule
-    \end{tabular}
-    \caption{Agreement on dramatic lighting, scored with the final labels. Always answering ``not dramatic'' gives 82\% accuracy.}
-    \label{tbl:lighting}
-\end{table}
+Most of the gain in recall came from two changes.
+Asking Gemini about contrast let a third of the subject in shadow count as dramatic when the light was isolated, raising recall from 43\% to 62\%.
+Giving high-contrast paintings the hard-light point raised it to 95\%, since Gemini described most painted chiaroscuro as soft.
+\textit{The Penitent Magdalen} by Georges de La Tour shows both effects.
+Gemini's answer:
 
-% Example figure: put the image in figures/ and remove the % signs
-% \begin{figure}
-%     \centering
-%     \includegraphics[width=.95\linewidth]{figures/search.png}
-%     \caption{Results for ``dramatic lighting on face.''}
-%     \label{fig:search}
-% \end{figure}
+\begin{lstlisting}
+match: 2
+lighting: 1 source, soft, front, shadow 2,
+          single source, high contrast, readable
+score: 4
+\end{lstlisting}
 
-The anonymous SUS answers, model comparison results, and lighting evaluation data are available in the repository's \texttt{data} folder, beginning with \texttt{data/README.md}.
+Without these rules, a shadow of 2 with soft light would have been capped at 3, and the painting would have been missed.
+
+The same two rules explain why precision stayed near 60\%.
+All four works wrongly called dramatic in the final version received a shadow of 2, and for three of them, Gemini rated the contrast as high where the labels said medium.
+Stanzione's \textit{Judith with the Head of Holofernes} is one example:
+
+\begin{lstlisting}
+match: 2
+lighting: 1 source, hard, side, shadow 2,
+          single source, high contrast, readable
+score: 4
+\end{lstlisting}
+
+With medium contrast, as labeled, it would have been capped at 3, as in the Methods example; Gemini's high rating removed that limit.
+The fourth work, Rembrandt's \textit{Old Man with a Gold Chain}, scores 4 even with the labeled values, so that error comes from the rule rather than from Gemini.
+Recall improved because the rules became more willing to call lighting dramatic, and the same change produced more false positives near the boundary.
+
+\textbf{What did not work as well.}
+Color temperature matched the labels 56\% of the time, barely better than the 54\% from calling every work warm.
+Results also varied between runs: 27 of 38 works received the same score, shadow, lighting type, and match in all three.
+
+\textbf{Diversity searches.}
+When I first tested ``dramatic lighting on face,'' the diversity searches used wording like ``Black face,'' which Unsplash read as face paint.
+Gemini rejected those photos, so none of these results reached the page.
+After I changed the wording to name the person, such as ``Black man's face,'' five of the top eight results came from these searches.
+In a later run, 7 of the 17 results and 2 of the 3 Best matches came from them, and the captions described six women and six men, compared with four women and two men among the main search's results.
+However, these numbers show where results came from, not who is pictured.
+I chose not to judge people's race or ethnicity from images, so I did not count who appears, and the final version has not been tested with users.
+
+\textbf{Connection to the problem.}
+My results support some of the problems I set out to address more than others.
+The clearest success was showing where images come from: every result displays its creator, source, license, and original link, nine of ten participants praised its credits and sources, and nine liked filtering by source.
+Fine-art visibility was only partly addressed.
+Itera reserves places for museum works, but only when enough of them qualify; in one later run of ``dramatic lighting on face,'' only 2 of 17 results were museum works, and seven participants still wanted more results, sources, or mediums.
+For AI-generated content, the museum works are historical public-domain pieces, so they cannot be AI-generated, and Unsplash's submission guidelines do not accept content created by generative AI models~\cite{UnsplashGuidelines}, although this depends on Unsplash enforcing its own policy.
+Nine participants also accepted or approved of Itera's own use of AI.
+I did not measure time spent searching or whether Itera reduced falling into ``rabbit holes.''
+Itera shows one limited page instead of an endless feed, but eight of ten participants rejected the top result for ``dramatic lighting on face,'' and poor top results may lead people to keep searching.
+
+\textbf{Meaning for the project.}
+Overall, Itera shows that AI can support reference searching without generating images, and the artists I tested responded well to its credits and non-generative approach.
+However, the final version has not been tested with users, so I cannot yet claim that its changes resolved their concerns or saved them time; that remains a question for future testing.
+
+\textbf{Data availability.}
+The raw data behind these results are available in this paper's repository, \url{https://github.com/mediabymadelyn/itera-studio-paper}, in the \texttt{data} folder.
+\texttt{data/README.md} describes each file: the anonymized interview notes and theme counts, the anonymous SUS answers, the model comparison results, the lighting evaluation's labels and reports, including every judgment, and the rescored values in Table~\ref{tbl:versions}.
+The code that produced them is at \url{https://github.com/mediabymadelyn/Itera-Studiov0}.
 
 \section{Ethical Considerations}
 
-\fixme{Paste your text. Cite:} \cite{ACM2018,CostanzaChock2020,Haimson2025,Liu2026,Cohoon2026}
+From the start of this project, I have tried to carefully navigate the ethics of AI where it intersects with the arts, a space where I have heard directly from artists that the two cannot coexist.
+When I first brainstormed Itera in my junior seminar, I planned to use AI to critique artistic fundamentals; as a self-taught artist, I thought this would help artists improve.
+However, this idea raised serious ethical concerns in user testing and in public thought experiments, because artists did not want AI judging their work.
+I pivoted to a tool that finds existing references and never generates or critiques art.
+The concerns that remained after that pivot fall into five areas.
+
+\textbf{Data and licensing.}
+Itera uses Llama and Gemini only to interpret searches and to describe and sort images that are already licensed for this use.
+Museum results must be public domain, and Unsplash photographs are used under the Unsplash License through approved developer access to the Unsplash API, which I received after disclosing Itera's use of AI.
+Itera does not train a model on these images, keep copies of them, or generate new ones, and every result shows its creator, source, and license, in line with the ACM's principle to respect creative work~\cite[Principle~1.5]{ACM2018}.
+Licensing does not fully settle consent, however.
+The artists behind public-domain works cannot consent to AI analysis, and Unsplash photographers agreed to Unsplash's license rather than to Itera specifically.
+I treat licensing as the minimum standard, and visible credit as a way to send attention back to the people who made the work.
+
+\textbf{Privacy.}
+Because I paid for the Gemini API rather than using its free tier, Google does not use Itera's prompts, images, or responses to improve its products.
+Google does log them for a limited period, solely to detect violations of its use policy and to meet legal requirements, and that data may be stored in any country where Google has facilities~\cite{Google2026}.
+Itera also avoids storing what users search for: model judgments are cached under hashed keys (fixed-length codes that cannot be turned back into the original search) rather than as text, and saved images stay in the user's browser as credits and links rather than in an account~\cite[Principle~1.6]{ACM2018}.
+Llama is reached through Hugging Face, which routes each request to a third-party inference provider, so users' search text also depends on those providers' data policies.
+
+\textbf{Bias and representation.}
+Diversity was also an issue in initial user testing, where four of ten participants noticed gender or cultural skew.
+For example, one participant searching ``girl walking in the city'' received almost all adult women, and only a search for ``child'' returned children.
+Another participant pointed out that ``dancer mid motion'' showed almost only women.
+Some of this may have come from implicit bias in Gemma, the model I was using at the time.
+Some also comes from the sources themselves: public-domain collections are mostly older works, and the collections of major U.S.\ museums are overwhelmingly made up of work by white and male artists~\cite{Topaz2019}.
+As Cohoon~\cite{Cohoon2026} shows, gaps in how collections are cataloged can reproduce inequality in what search systems find, and Itera inherits whatever its sources leave out or describe poorly.
+
+I took this feedback seriously after user testing, following Costanza-Chock's argument that design should center the people most affected by it~\cite{CostanzaChock2020}.
+As described in Methods, Itera now limits how often one artist appears and runs extra searches to broaden representation.
+I also defined the distinction between women and girls in advance, and made sure that descriptors a user includes are kept, so a search such as ``Black woman walking in city'' still returns matching results.
+Because the final version has not been tested with users, I cannot yet say how much these changes reduced the skew.
+I also have not tested whether my lighting rules, which lower the score when a subject is hard to read, treat darker skin tones differently, which is an important next check.
+
+\textbf{Environmental impact.}
+One participant asked about the environmental impact of using this tool.
+Each search can send up to 40 images to Gemini, and every model call uses energy~\cite{Luccioni2024}.
+I believe the impact is minimal at the scale of a senior project, and caching judgments for 30 days avoids repeating calls for the same images.
+If Itera expands, this cost would grow, so I would state it openly on Itera's About page.
+
+\textbf{Access.}
+Itera's design also affects who can use it well.
+Running a copy requires paid keys from Hugging Face and Google, and its hand-tested search terms come from the vocabulary of two U.S.\ museums, so artists who search in other languages or describe their work in other terms may get weaker results.
 
 \printbibliography
 
@@ -148,17 +567,184 @@ The anonymous SUS answers, model comparison results, and lighting evaluation dat
 
 \section{Replication Instructions}
 
-\fixme{Paste your text.}
+Itera was developed on macOS 26 with Node.js 22.23.3 and npm 10.9.9.
+It should run on other systems that support Node.js 22, although I did not test them.
+An internet connection is required.
+
+\textbf{Software.}
+The main dependencies are Next.js 14.2.33, React 18.3.1, TypeScript 5.8.2, and sharp 0.33.5.
+Exact versions of all packages are recorded in \texttt{package-lock.json}.
+The check and evaluation scripts use tsx 4.23.15, which downloads automatically the first time it is needed.
+
+\textbf{1. Install.}
+Install Git and Node.js 22.23.3 (\url{https://nodejs.org}), then run:
 
 \begin{lstlisting}
 git clone https://github.com/mediabymadelyn/Itera-Studiov0.git
 cd Itera-Studiov0
-git checkout e519bc7
+git checkout 69873d6
 npm ci
 \end{lstlisting}
 
+The checkout command selects the version described in this paper, and \texttt{npm ci} installs the exact recorded packages.
+
+\textbf{2. Add API keys.}
+Create a file named \texttt{.env.local} in the main folder:
+
+\begin{lstlisting}
+UNSPLASH_ACCESS_KEY=your_key
+HUGGINGFACE_API_KEY=your_key
+GEMINI_API_KEY=your_key
+ENABLE_LLM_QUERY_LAYER=true
+FAST_LLM_MODEL=meta-llama/Llama-3.3-70B-Instruct:fastest
+VISION_MODEL=gemini-3.8-flash
+\end{lstlisting}
+
+Keys are available through Unsplash Developers, Hugging Face, and Google AI Studio.
+The Met, AIC, and Wikidata do not require keys.
+Hugging Face and Gemini may charge for use, and one search can send up to 40 images to Gemini.
+Upstash Redis is an optional shared cache; without it, judgments are saved locally.
+Without any keys, Itera still searches the Met and AIC using rules, but without Unsplash photographs or AI descriptions.
+
+\textbf{3. Run.}
+Start Itera with \texttt{npm run dev} and open \url{http://localhost:3000}.
+Search ``dramatic lighting on face.''
+With all keys in place, credited results should appear under Best matches and More results.
+To run the final build instead, use \texttt{npm run build}, then \texttt{npm run start}.
+
+\textbf{4. Check the installation.}
+The commands in Table~\ref{tbl:checks} check the installation without any keys.
+
+\begin{table}[h]
+    \footnotesize
+    \centering
+    \begin{tabular}{p{0.38\linewidth}p{0.4\linewidth}p{0.1\linewidth}}
+        \toprule
+        \textbf{Command} & \textbf{Purpose} & \textbf{Keys?} \\
+        \midrule
+        \texttt{npx tsc --noEmit} & Checks for type errors & No \\
+        \texttt{npm run check:parsing} & Tests 17 example searches; all should pass & No \\
+        \texttt{npm run eval:validate} & Checks the evaluation labels & No \\
+        \bottomrule
+    \end{tabular}
+    \caption{Installation checks.}
+    \label{tbl:checks}
+\end{table}
+
+\textbf{5. Repeat the lighting evaluation.}
+Run these in order:
+
+\begin{lstlisting}
+npm run eval:provenance
+npm run eval:run
+npm run eval:report
+\end{lstlisting}
+
+These confirm each work's source and license, send 38 works to Gemini three times each, and create a new report.
+The second command requires the Gemini key and may incur charges.
+Labels and reports, including a CSV of every judgment, are in \texttt{data/eval}.
+The committed reports use the labels in place at the time, so earlier versions must be rescored with the final labels to reproduce the comparison in this paper; the rescored values are in this paper's repository, in \texttt{data/eval/rescored\_final\_labels.csv}.
+
+\textbf{Future changes.}
+Museum collections, search results, and hosted models change, so results may not match exactly.
+If a model is retired, its replacement can be named in \texttt{.env.local}, but the evaluation should then be repeated.
+If a source changes its API, only its adapter in \texttt{lib/sources} should need updating.
+
 \section{Code Architecture Overview}
 
-\fixme{Paste your text and add your diagram.}
+Itera separates what users see, how searches work, and how outside sources are contacted.
+I organized it this way so that changing one part would not require rewriting the others.
+Table~\ref{tbl:folders} lists the main folders, and Figure~\ref{fig:architecture} shows how a search moves through them.
+
+\begin{table}[h]
+    \footnotesize
+    \centering
+    \begin{tabular}{p{0.3\linewidth}p{0.6\linewidth}}
+        \toprule
+        \textbf{Folder} & \textbf{Responsibility} \\
+        \midrule
+        \texttt{app} & Pages and server endpoints \\
+        \texttt{components} & Interface pieces, such as cards and the image viewer \\
+        \texttt{lib/search} & Query reading, vision check, ranking, and selection \\
+        \texttt{lib/sources} & One adapter each for the Met, AIC, and Unsplash \\
+        \texttt{lib/types} & The shared result format \\
+        \texttt{lib/saved} & Saved images and collections in the user's browser \\
+        \texttt{lib/data} & Generated museum and palette data \\
+        \texttt{scripts}, \texttt{data} & Checks, data builders, and evaluation materials \\
+        \bottomrule
+    \end{tabular}
+    \caption{Main folders.}
+    \label{tbl:folders}
+\end{table}
+
+\begin{figure}
+    \centering
+    \footnotesize
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, align=center, text width=0.78\linewidth, inner sep=4pt},
+        node distance=0.35cm,
+        ->]
+        \node[box] (search) {\textbf{Search request}\\ \texttt{app/api/search}};
+        \node[box, below=of search] (plan) {\textbf{Read the search}\\ \texttt{queryPlan.ts}, \texttt{queryTerms.ts} (Llama for long searches)};
+        \node[box, below=of plan] (fetch) {\textbf{Search sources in parallel}\\ Met, AIC, Unsplash adapters in \texttt{lib/sources}; museum library};
+        \node[box, below=of fetch] (rank) {\textbf{Normalize, rank, remove duplicates}\\ \texttt{rankResults.ts}, \texttt{dedupeResults.ts}};
+        \node[box, below=of rank] (vision) {\textbf{Look at the images}\\ \texttt{visionJudge.ts} (Gemini, cached), \texttt{imageAnalysis.ts}, \texttt{lightingCatalog.ts}};
+        \node[box, below=of vision] (select) {\textbf{Choose and arrange}\\ \texttt{selectDiverseResults.ts}, \texttt{searchAll.ts}};
+        \node[box, below=of select] (ui) {\textbf{Results page}\\ \texttt{components} (every card shows its credit)};
+        \draw (search) -- (plan);
+        \draw (plan) -- (fetch);
+        \draw (fetch) -- (rank);
+        \draw (rank) -- (vision);
+        \draw (vision) -- (select);
+        \draw (select) -- (ui);
+    \end{tikzpicture}
+    \caption{How a search moves through Itera's code. \texttt{searchAll.ts} coordinates every step.}
+    \label{fig:architecture}
+\end{figure}
+
+\textbf{Search flow.}
+The browser sends a search to \texttt{app/api/search}, which calls \texttt{searchAll.ts}.
+This file coordinates the process but leaves most of the work to others:
+\begin{enumerate}
+    \item \texttt{queryPlan.ts} and \texttt{queryTerms.ts} interpret the search.
+    \item \texttt{routeQuery.ts} and the source adapters gather results.
+    \item \texttt{rankResults.ts} and \texttt{dedupeResults.ts} score results and remove duplicates.
+    \item \texttt{llmQueryLayer.ts} manages the AI stage, and \texttt{visionJudge.ts} sends images to Gemini.
+    \item \texttt{imageAnalysis.ts} measures pixels and finds palettes, and \texttt{lightingCatalog.ts} adds the boost for artists and movements known for dramatic light.
+    \item \texttt{selectDiverseResults.ts} chooses a varied page, and \texttt{searchAll.ts} separates Best matches from More results.
+\end{enumerate}
+
+\textbf{Shared format.}
+Every adapter returns an \texttt{ArtworkResult}, defined in \texttt{lib/types/artwork.ts}.
+It includes the image, creator, source, license, and links.
+The interface never uses a museum's raw response, which keeps attribution consistent and prevents one API's changes from affecting every page.
+
+\textbf{Keeping AI replaceable.}
+Model requests are kept on the server so that keys are not exposed.
+Gemini describes images, while local rules calculate lighting scores and rankings.
+If Gemini is unavailable, Itera uses a text-based check, and if that is also unavailable, it ranks by keywords.
+
+\textbf{Implementation details.}
+Requests to the Met go through a queue of at most four at a time, because the Met blocks sudden bursts of requests.
+Llama has two seconds to rewrite a search before rules take over, and Gemini has eight seconds per image.
+Gemini's judgments are cached for 30 days, first in memory, then in Redis if configured, then on disk.
+Each is stored under a SHA-256 hash of the prompt version, model, search, result, and image, so no search text is saved, and changing the prompt version means old judgments are not reused.
+Palettes are found in \texttt{imageAnalysis.ts} by shrinking each image to fit within 96 pixels and running k-means for eight rounds, starting from evenly spaced pixels sorted from darkest to brightest, so the same image always gives the same palette.
+On lighting searches, \texttt{lightingCatalog.ts} checks each Met work's Wikidata entry for an artist or movement known for dramatic light, and boosts it by 0.25 unless the image itself measures flat.
+The list of those artists and movements is built by a script and also seeds the pre-judged museum library.
+
+\textbf{Saved work.}
+Saved images are stored in the browser rather than an account.
+Itera saves credits and links, not image files.
+This protects privacy, but saves do not follow users to another device.
+
+\textbf{Extending Itera.}
+To add a source, confirm its license and AI terms, write an adapter that returns \texttt{ArtworkResult}, add it to the search coordinator, and update the allowed image hosts.
+To change the vision questions or lighting rule, edit \texttt{visionJudge.ts}, increase its prompt version so old judgments are not reused, and repeat the evaluation.
+To debug an incorrect search, begin with \texttt{queryPlan.ts}; for incorrect ordering, check \texttt{rankResults.ts}, \texttt{imageAnalysis.ts}, and \texttt{lightingCatalog.ts}.
+
+\textbf{Limitations.}
+\texttt{searchAll.ts} is responsible for both coordinating searches and arranging sections, so separating these would make it easier to maintain.
+Some earlier experiments, including the visual-tag files, remain in the repository but are turned off by default.
 
 \end{document}

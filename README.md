@@ -9,7 +9,7 @@ real, credited artworks and photographs instead of generating images.
 |---|---|
 | Paper (LaTeX, Oxy CS comps template) | `document.tex`, with `references.bib`, `oxycomps.sty` and `figures/` |
 | Raw data | [data/README.md](data/README.md) |
-| Project code | https://github.com/mediabymadelyn/Itera-Studiov0 (the paper describes commit `e519bc7`) |
+| Project code | https://github.com/mediabymadelyn/Itera-Studiov0 (the paper describes commit `69873d6`) |
 
 ## Building the PDF
 Upload every file except `data/` to Overleaf and compile `document.tex` with
