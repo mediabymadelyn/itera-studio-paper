@@ -1,0 +1,164 @@
+\documentclass[10pt,twocolumn]{article}
+
+% use the oxycomps style file
+\usepackage{oxycomps}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+
+% red text marks what still needs to be written or checked
+\newcommand{\fixme}[2][]{\textcolor{red}{#2}}
+
+\bibliography{references}
+
+\pdfinfo{
+    /Title (Itera Studio: AI-Powered Reference Search Built to Support Artists, Not Replace Them)
+    /Author (Maddi Smith)
+}
+
+\title{Itera Studio: AI-Powered Reference Search Built to Support Artists, Not Replace Them}
+\author{Maddi Smith}
+\affiliation{Occidental College}
+\email{\fixme{your Oxy email}}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction and Problem Statement}
+
+\fixme{Paste your text. Cite at least one source, e.g.} \cite{Basty2025}.
+
+\section{Technical Background}
+
+\fixme{Paste your text. Cite:} \cite{Brown2020,Gemini2023,Ji2023,NIST2015,Lloyd1982,Carbonell1998,Manning2008,Brooke1996}
+
+% Squared distance between two colors, for the k-means paragraph
+\begin{equation}
+    d = (r_1 - r_2)^2 + (g_1 - g_2)^2 + (b_1 - b_2)^2
+\end{equation}
+
+\section{Prior Work}
+
+\subsection{AI as a Creative Partner}
+\fixme{Paste your text. Cite:} \cite{Davis2016,Lawton2023,Deshpande2024}
+
+\subsection{Generative AI in Art Education}
+\fixme{Paste your text. Cite:} \cite{Kicklighter2024,Deng2025,Basty2025}
+
+\subsection{How Artists Use References}
+\fixme{Paste your text. Cite:} \cite{Holinaty2021,Wang2025}
+
+\subsection{Searching Art and Open Images}
+\fixme{Paste your text. Cite:} \cite{Openverse,Hamilton2020,SemanticArtSearch}
+
+\subsection{Interpreting Searches and Metadata}
+\fixme{Paste your text. Cite:} \cite{Zhang2026,Cohoon2026}
+
+\section{Methods}
+
+\fixme{Paste your text. Cite:} \cite{Zhang2026,Thomas2024,Carbonell1998,Holinaty2021}
+
+\subsection{Scoring Lighting}
+\begin{equation}
+    \text{lighting} = \text{shadow} + \mathbf{1}[\text{one light}] + \mathbf{1}[\text{hard light}]
+\end{equation}
+
+\begin{table}
+    \footnotesize
+    \centering
+    \begin{tabular}{p{0.58\linewidth}p{0.3\linewidth}}
+        \toprule
+        \textbf{Condition} & \textbf{Effect} \\
+        \midrule
+        Too little shadow & At most 3 \\
+        Even or high-key light & At most 1 \\
+        Dappled light, silhouette, or non-rim backlight & At most 3 \\
+        Subject partly readable & Subtract 1 \\
+        Subject unreadable & At most 2 \\
+        Readable, high-contrast colored light with some shadow & At least 4 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Limits applied to the lighting score.}
+    \label{tbl:caps}
+\end{table}
+
+\subsection{Ranking}
+\begin{equation}
+    \text{score} = \text{keywords} + 0.3 \cdot \mathbf{1}[\text{full match}] + \text{adjustment}
+\end{equation}
+
+\section{Evaluation Metrics}
+
+\fixme{Paste your text. Cite:} \cite{Brooke1996,Bangor2009,Manning2008,Thomas2024,Joshi2015}
+
+\section{Results and Discussion}
+
+\fixme{Paste your text. Cite:} \cite{Bangor2009}
+
+\begin{table}
+    \footnotesize
+    \centering
+    \begin{tabular}{lccc}
+        \toprule
+        & \textbf{Gemini 3.8} & \textbf{Gemini 3.5} & \textbf{Gemma 3} \\
+        & \textbf{Flash} & \textbf{Flash-Lite} & \textbf{27B} \\
+        \midrule
+        Relevance correct & 31/32 & 30/32 & 24/32 \\
+        Flat called dramatic & 3/16 & 2/16 & 6/16 \\
+        Median time per image & 2.9 s & 0.8 s & 1.9 s \\
+        \bottomrule
+    \end{tabular}
+    \caption{Model comparison on 40 images, each judged twice.}
+    \label{tbl:models}
+\end{table}
+
+\begin{table}
+    \footnotesize
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+        & \textbf{First version} & \textbf{Final version} \\
+        \midrule
+        Accuracy & 81\% & 87\% \\
+        Recall & 33\% & 86\% \\
+        Precision & 47\% & 60\% \\
+        \bottomrule
+    \end{tabular}
+    \caption{Agreement on dramatic lighting, scored with the final labels. Always answering ``not dramatic'' gives 82\% accuracy.}
+    \label{tbl:lighting}
+\end{table}
+
+% Example figure: put the image in figures/ and remove the % signs
+% \begin{figure}
+%     \centering
+%     \includegraphics[width=.95\linewidth]{figures/search.png}
+%     \caption{Results for ``dramatic lighting on face.''}
+%     \label{fig:search}
+% \end{figure}
+
+The anonymous SUS answers, model comparison results, and lighting evaluation data are available in the repository's \texttt{data} folder, beginning with \texttt{data/README.md}.
+
+\section{Ethical Considerations}
+
+\fixme{Paste your text. Cite:} \cite{ACM2018,CostanzaChock2020,Haimson2025,Liu2026,Cohoon2026}
+
+\printbibliography
+
+\appendix
+
+\section{Replication Instructions}
+
+\fixme{Paste your text.}
+
+\begin{lstlisting}
+git clone https://github.com/mediabymadelyn/Itera-Studiov0.git
+cd Itera-Studiov0
+git checkout e519bc7
+npm ci
+\end{lstlisting}
+
+\section{Code Architecture Overview}
+
+\fixme{Paste your text and add your diagram.}
+
+\end{document}
