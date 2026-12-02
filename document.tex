@@ -311,7 +311,7 @@ I set these weights by hand, which makes them easy to adjust but not necessarily
     \label{tbl:weights}
 \end{table}
 
-Smaller terms, such as matching an action word ($+0.15$) or demoting 3D objects and near-miss objects like mugs for ``coffee cup'' ($-0.15$), are in \texttt{rankResults.ts}.
+Itera also uses a few smaller terms, such as matching an action word ($+0.15$) or demoting 3D objects and near-miss objects like mugs for ``coffee cup'' ($-0.15$).
 
 \subsection{Choosing varied results}\label{sec:varied}
 Like Maximal Marginal Relevance, Itera balances relevance with variety, but it uses fixed limits that are easier to explain.
@@ -412,6 +412,7 @@ To build the test set, Claude proposed 52 public-domain works and Unsplash photo
 Of these, 38 Met and Art Institute of Chicago works were used.
 These were chosen to test different situations rather than to be a random sample: types of lighting, such as single candles, soft windows, backlighting, and colored light; ``hard negatives,'' or works that look dramatic but are not, such as dark backgrounds, bright sunlight, or high-contrast costumes; composition; works from outside Western traditions; and edge cases such as blur or unreadable subjects.
 Each work was labeled for how much of the subject is in shadow, the number of light sources, whether the light is hard or soft, its direction, contrast, readability, color temperature, and whether the lighting is dramatic.
+Claude drafted the dramatic verdicts, I reviewed each one, and four changed during development (Section~\ref{sec:res-lighting}).
 
 Only seven of the 38 works are labeled dramatic, so overall accuracy can be misleading: a model that always answered ``not dramatic'' would still be right 82\% of the time.
 I therefore also measured recall, the share of dramatic works Gemini found, and precision, the share of works Gemini called dramatic that actually were.
@@ -449,7 +450,7 @@ Eight participants gave Itera a mean SUS score of 87.5 (SD $= 9.2$, range 77.5--
 All eight gave ease of use the highest rating, while wanting to use Itera frequently scored lowest, at 3.5 out of 5.
 This suggests that Itera was easy to use, but that usability alone may not make it part of an artist's routine, and the feedback in Section~\ref{sec:res-user} explains the gap between this strong score and weaker search quality.
 
-\subsection{Lighting evaluation}
+\subsection{Lighting evaluation}\label{sec:res-lighting}
 Table~\ref{tbl:versions} shows accuracy, precision, and recall for each version.
 Accuracy rose from 81\% in the first version to 87\% in the last.
 Accuracy alone hides the main improvement: recall rose from 33\% to 86\%, and precision from 47\% to 60\%.
