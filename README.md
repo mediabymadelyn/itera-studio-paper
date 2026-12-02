@@ -2,8 +2,7 @@
 
 Maddi Smith, Occidental College, Computer Science comps, Fall 2026.
 
-Itera Studio is an AI-assisted reference search for artists. It returns
-real, credited artworks and photographs instead of generating images.
+Itera Studio is an AI-assisted reference search tool for artists. It uses Gemini to describe and label real, credited artworks and photographs. Every result directly links back to the original artist!
 
 | What | Where |
 |---|---|
